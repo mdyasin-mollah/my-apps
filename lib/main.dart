@@ -203,7 +203,7 @@ class _TodayPreview extends StatelessWidget {
   const _TodayPreview();
   @override
   Widget build(BuildContext context) => const Card(
-    child: Column(children: const [
+    child: Column(children: [
       ListTile(leading: Icon(Icons.check_circle_rounded), title: Text('Deep work session'), subtitle: Text('Completed • 1h 42m')),
       Divider(height: 1),
       ListTile(leading: Icon(Icons.schedule_rounded), title: Text('Design review'), subtitle: Text('Upcoming • 45m')),

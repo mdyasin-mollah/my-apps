@@ -40,16 +40,43 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          test -f android/settings.gradle.kts
-          test -f android/build.gradle.kts
-          test -f android/app/build.gradle.kts
-          test -f android/gradle/wrapper/gradle-wrapper.properties
-          grep -Fq 'com.android.application") version "8.7.0"' android/settings.gradle.kts
-          grep -Fq 'org.jetbrains.kotlin.android") version "1.8.22"' android/settings.gradle.kts
-          grep -Fq 'gradle-8.10.2-all.zip' android/gradle/wrapper/gradle-wrapper.properties
-          ! grep -Fq 'dependencyResolutionManagement' android/settings.gradle.kts
-          ! grep -Fq 'flutterSdkPath/bin/cache/artifacts/engine' android/settings.gradle.kts
-          ! grep -Fq '/tmp/nova_scaffold' .github/workflows/android.yml
+          python3 - <<'PY'
+          from pathlib import Path
+
+          required_files = [
+              "android/settings.gradle.kts",
+              "android/build.gradle.kts",
+              "android/app/build.gradle.kts",
+              "android/gradle/wrapper/gradle-wrapper.properties",
+          ]
+          for path in required_files:
+              if not Path(path).is_file():
+                  raise SystemExit(f"Missing required file: {path}")
+
+          settings = Path("android/settings.gradle.kts").read_text()
+          wrapper = Path("android/gradle/wrapper/gradle-wrapper.properties").read_text()
+          workflow = Path(".github/workflows/android.yml").read_text()
+
+          required_settings = [
+              'id("com.android.application") version "8.7.0"',
+              'id("org.jetbrains.kotlin.android") version "1.8.22"',
+              'include(":app")',
+          ]
+          for value in required_settings:
+              if value not in settings:
+                  raise SystemExit(f"Missing settings entry: {value}")
+
+          if "dependencyResolutionManagement" in settings:
+              raise SystemExit("Unexpected dependencyResolutionManagement in settings.gradle.kts")
+          if "flutterSdkPath/bin/cache/artifacts/engine" in settings:
+              raise SystemExit("Unexpected manual Flutter engine Maven repository")
+          if "gradle-8.10.2-all.zip" not in wrapper:
+              raise SystemExit("Gradle wrapper is not pinned to 8.10.2")
+          if "/tmp/nova_scaffold" in workflow:
+              raise SystemExit("CI still generates a temporary Android project")
+
+          print("Android project structure validation passed.")
+          PY
 
       - name: Dependencies
         run: flutter pub get

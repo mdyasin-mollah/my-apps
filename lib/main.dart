@@ -111,7 +111,7 @@ class _Rail extends StatelessWidget {
             onPressed: () => onTap(e.key),
             icon: Icon(e.value),
             style: IconButton.styleFrom(
-              backgroundColor: index == e.key ? Theme.of(context).colorScheme.primary.withOpacity(.16) : Colors.transparent,
+              backgroundColor: index == e.key ? Theme.of(context).colorScheme.primary.withValues(alpha: .16) : Colors.transparent,
               foregroundColor: index == e.key ? Theme.of(context).colorScheme.primary : null,
               minimumSize: const Size(52, 52),
             ),
@@ -173,7 +173,7 @@ class _Stat extends StatelessWidget {
   @override Widget build(BuildContext context) => Card(child: Padding(
     padding: const EdgeInsets.all(18),
     child: Row(children: [
-      CircleAvatar(backgroundColor: Theme.of(context).colorScheme.primary.withOpacity(.12), child: Icon(icon, color: Theme.of(context).colorScheme.primary)),
+      CircleAvatar(backgroundColor: Theme.of(context).colorScheme.primary.withValues(alpha: .12), child: Icon(icon, color: Theme.of(context).colorScheme.primary)),
       const SizedBox(width: 12),
       Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Text(value, style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800)),
@@ -197,28 +197,6 @@ class _Action extends StatelessWidget {
       Text(subtitle, style: const TextStyle(color: Colors.grey)),
     ])),
   )));
-}
-
-class _Timeline extends StatelessWidget {
-  const _Timeline();
-  @override Widget build(BuildContext context) => Card(child: Column(children: const [
-    _Event(time: '09:30', title: 'Deep work session', detail: 'Completed • 1h 42m', icon: Icons.check_rounded),
-    Divider(height: 1),
-    _Event(time: '13:00', title: 'Design review', detail: 'Upcoming • 45m', icon: Icons.schedule_rounded),
-    Divider(height: 1),
-    _Event(time: '18:30', title: 'Daily reflection', detail: 'Planned • 15m', icon: Icons.self_improvement_rounded),
-  ]));
-}
-
-class _Event extends StatelessWidget {
-  final String time, title, detail; final IconData icon;
-  const _Event({required this.time, required this.title, required this.detail, required this.icon});
-  @override Widget build(BuildContext context) => Padding(padding: const EdgeInsets.all(18), child: Row(children: [
-    SizedBox(width: 48, child: Text(time, style: const TextStyle(color: Colors.grey, fontSize: 12, fontWeight: FontWeight.w700))),
-    CircleAvatar(radius: 19, backgroundColor: Theme.of(context).colorScheme.primary.withOpacity(.12), child: Icon(icon, size: 18, color: Theme.of(context).colorScheme.primary)),
-    const SizedBox(width: 14),
-    Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(title, style: const TextStyle(fontWeight: FontWeight.w700)), const SizedBox(height: 3), Text(detail, style: const TextStyle(color: Colors.grey, fontSize: 12))])),
-  ]));
 }
 
 class ActivityPage extends StatelessWidget {

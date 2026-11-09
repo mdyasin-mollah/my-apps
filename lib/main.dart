@@ -78,7 +78,7 @@ class _TopBar extends StatelessWidget {
     padding: const EdgeInsets.fromLTRB(24, 20, 24, 10),
     child: Row(children: [
       const Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text('Good evening, Yasin', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: Colors.grey)),
+        Text('Good evening', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: Colors.grey)),
         SizedBox(height: 3),
         Text('Your space', style: TextStyle(fontSize: 28, fontWeight: FontWeight.w800)),
       ])),
@@ -161,7 +161,7 @@ class DashboardPage extends StatelessWidget {
         const SizedBox(height: 28),
         const Text('Today', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
         const SizedBox(height: 14),
-        const SizedBox.shrink(),
+        const _TodayPreview(),
       ],
     );
   }
@@ -197,6 +197,20 @@ class _Action extends StatelessWidget {
       Text(subtitle, style: const TextStyle(color: Colors.grey)),
     ])),
   )));
+}
+
+class _TodayPreview extends StatelessWidget {
+  const _TodayPreview();
+  @override
+  Widget build(BuildContext context) => Card(
+    child: Column(children: const [
+      ListTile(leading: Icon(Icons.check_circle_rounded), title: Text('Deep work session'), subtitle: Text('Completed • 1h 42m')),
+      Divider(height: 1),
+      ListTile(leading: Icon(Icons.schedule_rounded), title: Text('Design review'), subtitle: Text('Upcoming • 45m')),
+      Divider(height: 1),
+      ListTile(leading: Icon(Icons.self_improvement_rounded), title: Text('Daily reflection'), subtitle: Text('Planned • 15m')),
+    ]),
+  );
 }
 
 class ActivityPage extends StatelessWidget {

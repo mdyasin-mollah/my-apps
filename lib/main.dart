@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
+import 'core/theme/app_theme.dart';
+import 'features/settings/settings_page.dart';
 
 void main() => runApp(const NovaApp());
 
@@ -16,8 +17,8 @@ class _NovaAppState extends State<NovaApp> {
       debugShowCheckedModeBanner: false,
       title: 'Nova UI',
       themeMode: mode,
-      theme: _theme(Brightness.light),
-      darkTheme: _theme(Brightness.dark),
+      theme: AppTheme.build(Brightness.light),
+      darkTheme: AppTheme.build(Brightness.dark),
       home: HomeScreen(onTheme: () => setState(() => mode = mode == ThemeMode.dark ? ThemeMode.light : ThemeMode.dark)),
     );
   }
@@ -50,7 +51,7 @@ class HomeScreen extends StatefulWidget {
 
 class _HomeScreenState extends State<HomeScreen> {
   int index = 0;
-  final pages = const [DashboardPage(), ActivityPage(), InsightsPage(), ProfilePage()];
+  final pages = [DashboardPage(), ActivityPage(), InsightsPage(), ProfilePage(), SettingsPage(onTheme: onTheme)];
 
   @override
   Widget build(BuildContext context) {
@@ -80,6 +81,7 @@ class _HomeScreenState extends State<HomeScreen> {
           NavigationDestination(icon: Icon(Icons.bolt_rounded), label: 'Activity'),
           NavigationDestination(icon: Icon(Icons.insights_rounded), label: 'Insights'),
           NavigationDestination(icon: Icon(Icons.person_outline_rounded), label: 'Profile'),
+          NavigationDestination(icon: Icon(Icons.settings_outlined), label: 'Settings'),
         ],
       ),
     );
@@ -120,7 +122,7 @@ class _Rail extends StatelessWidget {
         borderRadius: BorderRadius.circular(15),
       ), child: const Icon(Icons.auto_awesome_rounded, color: Colors.white)),
       const SizedBox(height: 40),
-      ...[Icons.grid_view_rounded, Icons.bolt_rounded, Icons.insights_rounded, Icons.person_outline_rounded]
+      ...[Icons.grid_view_rounded, Icons.bolt_rounded, Icons.insights_rounded, Icons.person_outline_rounded, Icons.settings_outlined]
         .asMap().entries.map((e) => Padding(
           padding: const EdgeInsets.only(bottom: 14),
           child: IconButton(

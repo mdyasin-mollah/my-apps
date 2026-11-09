@@ -13,33 +13,68 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
+
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+          cache: gradle
+
       - name: Set up Flutter
         uses: subosito/flutter-action@v2
         with:
           flutter-version: "3.29.3"
           channel: stable
           cache: true
-      - name: Restore Flutter Android wrapper
+
+      - name: Verify Android project structure
+        shell: bash
         run: |
-          flutter create --platforms=android --project-name=nova_ui --org com.novaui /tmp/nova_scaffold
-          cp -R /tmp/nova_scaffold/android/gradle android/
-          cp /tmp/nova_scaffold/android/gradlew android/gradlew
-          cp /tmp/nova_scaffold/android/gradlew.bat android/gradlew.bat
-          chmod +x android/gradlew
+          set -euo pipefail
+          test -f android/settings.gradle.kts
+          test -f android/build.gradle.kts
+          test -f android/app/build.gradle.kts
+          test -f android/gradle/wrapper/gradle-wrapper.properties
+          grep -q 'com.android.application") version "8.7.0"' android/settings.gradle.kts
+          grep -q 'org.jetbrains.kotlin.android") version "1.8.22"' android/settings.gradle.kts
+          grep -q 'gradle-8.10.2-all.zip' android/gradle/wrapper/gradle-wrapper.properties
+          ! grep -q 'dependencyResolutionManagement' android/settings.gradle.kts
+          ! grep -q 'flutterSdkPath/bin/cache/artifacts/engine' android/settings.gradle.kts
+          ! grep -q '/tmp/nova_scaffold' .github/workflows/android.yml
+
       - name: Dependencies
         run: flutter pub get
+
       - name: Analyze
         run: flutter analyze
+
+      - name: Flutter compatibility check
+        run: flutter analyze --suggestions
+
       - name: Tests
         run: flutter test
+
       - name: Build release APK
         run: flutter build apk --release
+
+      - name: Build release App Bundle
+        run: flutter build appbundle --release
+
       - name: Upload release APK
         uses: actions/upload-artifact@v4
         with:
           name: nova-ui-release-apk
           path: build/app/outputs/flutter-apk/app-release.apk
+          if-no-files-found: error
+
+      - name: Upload release App Bundle
+        uses: actions/upload-artifact@v4
+        with:
+          name: nova-ui-release-aab
+          path: build/app/outputs/bundle/release/app-release.aab
           if-no-files-found: error

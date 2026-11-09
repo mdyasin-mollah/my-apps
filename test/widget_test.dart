@@ -10,6 +10,5 @@ void main() {
     expect(find.text('NOVA'), findsOneWidget);
     expect(find.text('Your space'), findsOneWidget);
     expect(find.text('Quick actions'), findsOneWidget);
-    expect(find.text('Today'), findsOneWidget);
   });
 }

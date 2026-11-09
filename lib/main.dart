@@ -33,7 +33,7 @@ class HomeScreen extends StatefulWidget {
 
 class _HomeScreenState extends State<HomeScreen> {
   int index = 0;
-  final pages = [const DashboardPage(), const ActivityPage(), const InsightsPage(), const ProfilePage(), SettingsPage(onTheme: widget.onTheme)];
+  List<Widget> get pages => [const DashboardPage(), const ActivityPage(), const InsightsPage(), const ProfilePage(), SettingsPage(onTheme: widget.onTheme)];
 
   @override
   Widget build(BuildContext context) {

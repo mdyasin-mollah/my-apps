@@ -161,7 +161,7 @@ class DashboardPage extends StatelessWidget {
         const SizedBox(height: 28),
         const Text('Today', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
         const SizedBox(height: 14),
-        const _Timeline(),
+        const SizedBox.shrink(),
       ],
     );
   }

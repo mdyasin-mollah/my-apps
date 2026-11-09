@@ -23,24 +23,6 @@ class _NovaAppState extends State<NovaApp> {
     );
   }
 
-  ThemeData _theme(Brightness brightness) {
-    final dark = brightness == Brightness.dark;
-    final base = ThemeData(brightness: brightness, useMaterial3: true);
-    return base.copyWith(
-      scaffoldBackgroundColor: dark ? const Color(0xFF080A0F) : const Color(0xFFF5F7FB),
-      colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF7C5CFF), brightness: brightness),
-      textTheme: GoogleFonts.interTextTheme(base.textTheme).apply(
-        bodyColor: dark ? Colors.white : const Color(0xFF11131A),
-        displayColor: dark ? Colors.white : const Color(0xFF11131A),
-      ),
-      cardTheme: CardThemeData(
-        elevation: 0,
-        margin: EdgeInsets.zero,
-        color: dark ? const Color(0xFF11141C) : Colors.white,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
-      ),
-    );
-  }
 }
 
 class HomeScreen extends StatefulWidget {
@@ -51,7 +33,7 @@ class HomeScreen extends StatefulWidget {
 
 class _HomeScreenState extends State<HomeScreen> {
   int index = 0;
-  final pages = [DashboardPage(), ActivityPage(), InsightsPage(), ProfilePage(), SettingsPage(onTheme: onTheme)];
+  final pages = [const DashboardPage(), const ActivityPage(), const InsightsPage(), const ProfilePage(), SettingsPage(onTheme: widget.onTheme)];
 
   @override
   Widget build(BuildContext context) {

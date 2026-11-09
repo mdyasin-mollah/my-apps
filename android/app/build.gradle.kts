@@ -1,10 +1,13 @@
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
+    id("dev.flutter.flutter-gradle-plugin")
 }
+
 android {
     namespace = "com.novaui.app"
     compileSdk = 35
+
     defaultConfig {
         applicationId = "com.novaui.app"
         minSdk = 24
@@ -12,10 +15,19 @@ android {
         versionCode = 1
         versionName = "1.0"
     }
+
     buildTypes {
         release {
+            signingConfig = signingConfigs.getByName("debug")
             isMinifyEnabled = false
-            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro"
+            )
         }
     }
+}
+
+flutter {
+    source = "../.."
 }

@@ -1,241 +1,216 @@
+import 'dart:async';
+import 'dart:convert';
 import 'package:flutter/material.dart';
-import 'core/theme/app_theme.dart';
-import 'features/settings/settings_page.dart';
+import 'package:flutter/services.dart';
+import 'package:google_fonts/google_fonts.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
-void main() => runApp(const NovaApp());
-
-class NovaApp extends StatefulWidget {
-  const NovaApp({super.key});
-  @override State<NovaApp> createState() => _NovaAppState();
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  final store = NovaStore();
+  await store.load();
+  runApp(NovaApp(store: store));
 }
 
-class _NovaAppState extends State<NovaApp> {
-  ThemeMode mode = ThemeMode.dark;
-  @override
-  Widget build(BuildContext context) {
-    return MaterialApp(
-      debugShowCheckedModeBanner: false,
-      title: 'Nova UI',
-      themeMode: mode,
-      theme: AppTheme.build(Brightness.light),
-      darkTheme: AppTheme.build(Brightness.dark),
-      home: HomeScreen(onTheme: () => setState(() => mode = mode == ThemeMode.dark ? ThemeMode.light : ThemeMode.dark)),
-    );
+class NovaTask {
+  NovaTask(this.id,this.title,{this.notes='',this.priority='Medium',this.category='Personal',this.due,this.minutes,this.done=false});
+  final String id,title,notes,priority,category;
+  final DateTime? due;
+  final int? minutes;
+  final bool done;
+  NovaTask copy({bool? done})=>NovaTask(id,title,notes:notes,priority:priority,category:category,due:due,minutes:minutes,done:done??this.done);
+  Map<String,dynamic> json()=>{'id':id,'title':title,'notes':notes,'priority':priority,'category':category,'due':due?.toIso8601String(),'minutes':minutes,'done':done};
+  factory NovaTask.read(Map<String,dynamic> j)=>NovaTask(j['id'],j['title'],notes:j['notes']??'',priority:j['priority']??'Medium',category:j['category']??'Personal',due:j['due']==null?null:DateTime.parse(j['due']),minutes:j['minutes'],done:j['done']??false);
+}
+class NovaEvent {
+  NovaEvent(this.title,this.detail,this.at);
+  final String title,detail; final DateTime at;
+  Map<String,dynamic> json()=>{'title':title,'detail':detail,'at':at.toIso8601String()};
+  factory NovaEvent.read(Map<String,dynamic> j)=>NovaEvent(j['title'],j['detail'],DateTime.parse(j['at']));
+}
+class NovaStore extends ChangeNotifier {
+  static const key='nova.workspace.v1';
+  final tasks=<NovaTask>[]; final events=<NovaEvent>[]; final week=List<int>.filled(7,0);
+  String name='there',style='Deep work'; ThemeMode theme=ThemeMode.dark;
+  bool onboarding=false,haptics=true,notifications=false; int sessions=0;
+  Future<void> load() async {
+    final p=await SharedPreferences.getInstance(); final raw=p.getString(key); if(raw==null)return;
+    try {final j=jsonDecode(raw) as Map<String,dynamic>;
+      tasks.addAll((j['tasks'] as List? ?? []).map((e)=>NovaTask.read(Map<String,dynamic>.from(e))));
+      events.addAll((j['events'] as List? ?? []).map((e)=>NovaEvent.read(Map<String,dynamic>.from(e))));
+      name=j['name']??name; style=j['style']??style; onboarding=j['onboarding']??false;
+      haptics=j['haptics']??true; notifications=j['notifications']??false; sessions=j['sessions']??0;
+      theme=ThemeMode.values.firstWhere((e)=>e.name==(j['theme']??'dark'),orElse:()=>ThemeMode.dark);
+      final w=(j['week'] as List? ?? []).cast<int>(); for(var i=0;i<w.length&&i<7;i++){week[i]=w[i];}
+    } catch (_) {}
   }
-
-}
-
-class HomeScreen extends StatefulWidget {
-  final VoidCallback onTheme;
-  const HomeScreen({super.key, required this.onTheme});
-  @override State<HomeScreen> createState() => _HomeScreenState();
-}
-
-class _HomeScreenState extends State<HomeScreen> {
-  int index = 0;
-  List<Widget> get pages => [const DashboardPage(), const ActivityPage(), const InsightsPage(), const ProfilePage(), SettingsPage(onTheme: widget.onTheme)];
-
-  @override
-  Widget build(BuildContext context) {
-    final width = MediaQuery.sizeOf(context).width;
-    final wide = width >= 760;
-    return Scaffold(
-      body: SafeArea(
-        child: Row(
-          children: [
-            if (wide) _Rail(index: index, onTap: (v) => setState(() => index = v)),
-            Expanded(
-              child: Column(
-                children: [
-                  _TopBar(onTheme: widget.onTheme),
-                  Expanded(child: AnimatedSwitcher(duration: const Duration(milliseconds: 280), child: pages[index])),
-                ],
-              ),
-            ),
-          ],
-        ),
-      ),
-      bottomNavigationBar: wide ? null : NavigationBar(
-        selectedIndex: index,
-        onDestinationSelected: (v) => setState(() => index = v),
-        destinations: const [
-          NavigationDestination(icon: Icon(Icons.grid_view_rounded), label: 'Home'),
-          NavigationDestination(icon: Icon(Icons.bolt_rounded), label: 'Activity'),
-          NavigationDestination(icon: Icon(Icons.insights_rounded), label: 'Insights'),
-          NavigationDestination(icon: Icon(Icons.person_outline_rounded), label: 'Profile'),
-          NavigationDestination(icon: Icon(Icons.settings_outlined), label: 'Settings'),
-        ],
-      ),
-    );
+  Future<void> save() async {
+    final p=await SharedPreferences.getInstance();
+    await p.setString(key,jsonEncode({'tasks':tasks.map((e)=>e.json()).toList(),'events':events.map((e)=>e.json()).toList(),'name':name,'style':style,'onboarding':onboarding,'haptics':haptics,'notifications':notifications,'sessions':sessions,'theme':theme.name,'week':week}));
+    notifyListeners();
   }
+  void log(String title,String detail)=>events.insert(0,NovaEvent(title,detail,DateTime.now()));
+  Future<void> add(NovaTask t) async {tasks.insert(0,t);log('Task created',t.title);await save();}
+  Future<void> toggle(NovaTask t) async {final i=tasks.indexWhere((e)=>e.id==t.id);if(i<0)return;tasks[i]=t.copy(done:!t.done);log(tasks[i].done?'Task completed':'Task reopened',t.title);await save();}
+  Future<void> edit(NovaTask t) async {final i=tasks.indexWhere((e)=>e.id==t.id);if(i>=0){tasks[i]=t;log('Task updated',t.title);await save();}}
+  Future<void> remove(NovaTask t) async {tasks.removeWhere((e)=>e.id==t.id);log('Task deleted',t.title);await save();}
+  Future<void> undo(NovaTask t) async {tasks.insert(0,t);await save();}
+  Future<void> focus(int minutes,String label) async {if(minutes<1)return;sessions++;week[DateTime.now().weekday-1]+=minutes;log('Focus session',label+' · '+minutes.toString()+' min');await save();}
+  Future<void> reset() async {tasks.clear();events.clear();sessions=0;week.fillRange(0,7,0);await save();}
+  Map<String,dynamic> export()=>{'tasks':tasks.map((e)=>e.json()).toList(),'events':events.map((e)=>e.json()).toList(),'name':name,'sessions':sessions,'week':week};
 }
-
-class _TopBar extends StatelessWidget {
-  final VoidCallback onTheme;
-  const _TopBar({required this.onTheme});
-  @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.fromLTRB(24, 20, 24, 10),
-    child: Row(children: [
-      const Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text('Good evening', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: Colors.grey)),
-        SizedBox(height: 3),
-        Text('Your space', style: TextStyle(fontSize: 28, fontWeight: FontWeight.w800)),
-      ])),
-      IconButton(onPressed: onTheme, icon: const Icon(Icons.brightness_6_outlined)),
-      const SizedBox(width: 6),
-      const CircleAvatar(radius: 20, child: Icon(Icons.person_rounded)),
-    ]),
-  );
+class NovaApp extends StatelessWidget {
+  const NovaApp({super.key,required this.store}); final NovaStore store;
+  @override Widget build(BuildContext context)=>AnimatedBuilder(animation:store,builder:(_,__)=>MaterialApp(
+    debugShowCheckedModeBanner:false,title:'Nova',themeMode:store.theme,theme:makeTheme(Brightness.light),darkTheme:makeTheme(Brightness.dark),
+    home:store.onboarding?NovaShell(store:store):Welcome(store:store)));
 }
-
-class _Rail extends StatelessWidget {
-  final int index; final ValueChanged<int> onTap;
-  const _Rail({required this.index, required this.onTap});
-  @override
-  Widget build(BuildContext context) => Container(
-    width: 92,
-    margin: const EdgeInsets.all(16),
-    decoration: BoxDecoration(color: Theme.of(context).cardColor, borderRadius: BorderRadius.circular(28)),
-    child: Column(children: [
-      const SizedBox(height: 24),
-      Container(width: 44, height: 44, decoration: BoxDecoration(
-        gradient: const LinearGradient(colors: [Color(0xFF8B6CFF), Color(0xFF5B8CFF)]),
-        borderRadius: BorderRadius.circular(15),
-      ), child: const Icon(Icons.auto_awesome_rounded, color: Colors.white)),
-      const SizedBox(height: 40),
-      ...[Icons.grid_view_rounded, Icons.bolt_rounded, Icons.insights_rounded, Icons.person_outline_rounded, Icons.settings_outlined]
-        .asMap().entries.map((e) => Padding(
-          padding: const EdgeInsets.only(bottom: 14),
-          child: IconButton(
-            onPressed: () => onTap(e.key),
-            icon: Icon(e.value),
-            style: IconButton.styleFrom(
-              backgroundColor: index == e.key ? Theme.of(context).colorScheme.primary.withValues(alpha: .16) : Colors.transparent,
-              foregroundColor: index == e.key ? Theme.of(context).colorScheme.primary : null,
-              minimumSize: const Size(52, 52),
-            ),
-          ),
-        )),
-    ]),
-  );
+ThemeData makeTheme(Brightness b) {
+  final dark=b==Brightness.dark; final base=ThemeData(useMaterial3:true,brightness:b,colorScheme:ColorScheme.fromSeed(seedColor:const Color(0xFF9275FF),brightness:b));
+  return base.copyWith(scaffoldBackgroundColor:dark?const Color(0xFF090A10):const Color(0xFFF5F5FA),
+    textTheme:GoogleFonts.interTextTheme(base.textTheme),
+    cardTheme:CardThemeData(color:dark?const Color(0xFF151722):Colors.white,elevation:0,margin:EdgeInsets.zero,shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(20))),
+    snackBarTheme:const SnackBarThemeData(behavior:SnackBarBehavior.floating));
 }
-
-class DashboardPage extends StatelessWidget {
-  const DashboardPage({super.key});
-  @override
-  Widget build(BuildContext context) {
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(24, 12, 24, 32),
-      children: [
-        Container(
-          padding: const EdgeInsets.all(26),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(28),
-            gradient: const LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight,
-              colors: [Color(0xFF6D52FF), Color(0xFF8B5CF6), Color(0xFF3B82F6)]),
-          ),
-          child: const Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Row(children: [Icon(Icons.auto_awesome_rounded, color: Colors.white), SizedBox(width: 8), Text('NOVA', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w800, letterSpacing: 2))]),
-            SizedBox(height: 28),
-            Text('Build a better\ndigital life.', style: TextStyle(color: Colors.white, fontSize: 34, height: 1.05, fontWeight: FontWeight.w800)),
-            SizedBox(height: 12),
-            Text('One calm, intelligent space for everything that matters.', style: TextStyle(color: Colors.white70, fontSize: 15)),
-          ]),
-        ),
-        const SizedBox(height: 18),
-        const Row(children: [
-          Expanded(child: _Stat(icon: Icons.trending_up_rounded, value: '82%', label: 'Progress')),
-          SizedBox(width: 14),
-          Expanded(child: _Stat(icon: Icons.timer_outlined, value: '6.4h', label: 'Focused')),
-        ]),
-        const SizedBox(height: 24),
-        const Text('Quick actions', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
-        const SizedBox(height: 14),
-        const Wrap(spacing: 12, runSpacing: 12, children: [
-          _Action(icon: Icons.add_rounded, title: 'Create', subtitle: 'Start something new'),
-          _Action(icon: Icons.check_circle_outline_rounded, title: 'Tasks', subtitle: 'Stay on track'),
-          _Action(icon: Icons.insights_rounded, title: 'Insights', subtitle: 'See your momentum'),
-          _Action(icon: Icons.bookmark_border_rounded, title: 'Saved', subtitle: 'Your collection'),
-        ]),
-        const SizedBox(height: 28),
-        const Text('Today', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
-        const SizedBox(height: 14),
-        const _TodayPreview(),
-      ],
-    );
-  }
+class Welcome extends StatefulWidget {const Welcome({super.key,required this.store});final NovaStore store;@override State<Welcome> createState()=>_WelcomeState();}
+class _WelcomeState extends State<Welcome>{
+ final c=TextEditingController();
+ @override Widget build(BuildContext context)=>Scaffold(body:SafeArea(child:Center(child:ConstrainedBox(constraints:const BoxConstraints(maxWidth:500),child:Padding(padding:const EdgeInsets.all(28),child:Column(mainAxisAlignment:MainAxisAlignment.center,crossAxisAlignment:CrossAxisAlignment.start,children:[
+  Icon(Icons.auto_awesome_rounded,size:42,color:Theme.of(context).colorScheme.primary),const SizedBox(height:28),
+  const Text('Make room for what matters.',style:TextStyle(fontSize:34,fontWeight:FontWeight.w800,height:1.12)),
+  const SizedBox(height:12),const Text('A quieter space for focused work, thoughtful planning and steady progress.',style:TextStyle(fontSize:16,height:1.5)),
+  const SizedBox(height:28),TextField(controller:c,decoration:const InputDecoration(labelText:'Your name',border:OutlineInputBorder())),
+  const Spacer(),SizedBox(width:double.infinity,child:FilledButton(onPressed:()async{widget.store.name=c.text.trim().isEmpty?'there':c.text.trim();widget.store.onboarding=true;widget.store.log('Workspace created','Welcome to Nova');await widget.store.save();if(context.mounted)Navigator.pushReplacement(context,MaterialPageRoute(builder:(_)=>NovaShell(store:widget.store)));},child:const Padding(padding:EdgeInsets.all(14),child:Text('Create my workspace'))))
+ ]))))));
 }
-
-class _Stat extends StatelessWidget {
-  final IconData icon; final String value, label;
-  const _Stat({required this.icon, required this.value, required this.label});
-  @override Widget build(BuildContext context) => Card(child: Padding(
-    padding: const EdgeInsets.all(18),
-    child: Row(children: [
-      CircleAvatar(backgroundColor: Theme.of(context).colorScheme.primary.withValues(alpha: .12), child: Icon(icon, color: Theme.of(context).colorScheme.primary)),
-      const SizedBox(width: 12),
-      Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text(value, style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800)),
-        Text(label, style: const TextStyle(color: Colors.grey)),
-      ]),
-    ]),
-  ));
+class NovaShell extends StatefulWidget {const NovaShell({super.key,required this.store});final NovaStore store;@override State<NovaShell> createState()=>_NovaShellState();}
+class _NovaShellState extends State<NovaShell>{
+ int tab=0; final labels=['Home','Tasks','Focus','Activity','Insights','Profile','Settings'];
+ final icons=[Icons.grid_view_rounded,Icons.checklist_rounded,Icons.timer_outlined,Icons.bolt_rounded,Icons.insights_rounded,Icons.person_outline_rounded,Icons.tune_rounded];
+ @override Widget build(BuildContext context){
+  final wide=MediaQuery.sizeOf(context).width>=760;
+  final pages=[Home(store:widget.store,go:(v)=>setState(()=>tab=v)),Tasks(store:widget.store),Focus(store:widget.store),Activity(store:widget.store),Insights(store:widget.store),Profile(store:widget.store),Settings(store:widget.store)];
+  return Scaffold(body:SafeArea(child:Row(children:[
+   if(wide)NavigationRail(extended:MediaQuery.sizeOf(context).width>1050,selectedIndex:tab,onDestinationSelected:(v)=>setState(()=>tab=v),leading:Padding(padding:const EdgeInsets.all(20),child:Icon(Icons.auto_awesome,color:Theme.of(context).colorScheme.primary,size:28)),destinations:[for(var i=0;i<labels.length;i++)NavigationRailDestination(icon:Icon(icons[i]),label:Text(labels[i]))]),
+   Expanded(child:Column(children:[Padding(padding:const EdgeInsets.fromLTRB(22,16,22,8),child:Row(children:[Expanded(child:Text(labels[tab],style:const TextStyle(fontSize:22,fontWeight:FontWeight.w800))),IconButton(tooltip:'Theme',onPressed:(){widget.store.theme=widget.store.theme==ThemeMode.dark?ThemeMode.light:ThemeMode.dark;widget.store.save();},icon:const Icon(Icons.brightness_6_outlined))])),Expanded(child:AnimatedSwitcher(duration:const Duration(milliseconds:220),child:KeyedSubtree(key:ValueKey(tab),child:pages[tab])))]))
+  ])),bottomNavigationBar:wide?null:NavigationBar(selectedIndex:tab,onDestinationSelected:(v)=>setState(()=>tab=v),destinations:[for(var i=0;i<labels.length;i++)NavigationDestination(icon:Icon(icons[i]),label:labels[i])]));
+ }
 }
-
-class _Action extends StatelessWidget {
-  final IconData icon; final String title, subtitle;
-  const _Action({required this.icon, required this.title, required this.subtitle});
-  @override Widget build(BuildContext context) => SizedBox(width: 210, child: Card(child: InkWell(
-    borderRadius: BorderRadius.circular(24),
-    onTap: () {},
-    child: Padding(padding: const EdgeInsets.all(18), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      Icon(icon, size: 28, color: Theme.of(context).colorScheme.primary),
-      const SizedBox(height: 24),
-      Text(title, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
-      const SizedBox(height: 4),
-      Text(subtitle, style: const TextStyle(color: Colors.grey)),
-    ])),
-  )));
+class Home extends StatelessWidget {
+ const Home({super.key,required this.store,required this.go});final NovaStore store;final ValueChanged<int> go;
+ @override Widget build(BuildContext context){
+  final h=DateTime.now().hour;final greeting=h<12?'Good morning':h<17?'Good afternoon':'Good evening';
+  final today=store.tasks.where((t)=>t.due!=null?_same(t.due!,DateTime.now()):_same(t.created,DateTime.now())).toList();
+  final done=today.where((t)=>t.done).length;final next=store.tasks.where((t)=>!t.done).take(4).toList();
+  return ListView(padding:const EdgeInsets.all(22),children:[
+   Text(greeting+', '+store.name,style:TextStyle(color:Theme.of(context).colorScheme.onSurfaceVariant)),
+   const SizedBox(height:5),const Text('Make today count.',style:TextStyle(fontSize:30,fontWeight:FontWeight.w800)),
+   const SizedBox(height:20),Container(padding:const EdgeInsets.all(22),decoration:BoxDecoration(gradient:const LinearGradient(colors:[Color(0xFF7055D9),Color(0xFF453B91)]),borderRadius:BorderRadius.circular(24)),child:Row(children:[
+    SizedBox(width:76,height:76,child:Stack(fit:StackFit.expand,children:[CircularProgressIndicator(value:today.isEmpty?0:done/today.length,color:Colors.white,backgroundColor:Colors.white24,strokeWidth:7),Center(child:Text(done.toString()+'/'+today.length.toString(),style:const TextStyle(color:Colors.white,fontWeight:FontWeight.w800)))])),
+    const SizedBox(width:18),Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[const Text('YOUR DAILY MOMENTUM',style:TextStyle(color:Colors.white70,fontSize:11,letterSpacing:1.2)),const SizedBox(height:8),Text(today.isEmpty?'Start with one small task.':(today.length-done).toString()+' tasks left today.',style:const TextStyle(color:Colors.white,fontSize:17,fontWeight:FontWeight.w700))]))
+   ])),
+   const SizedBox(height:14),Row(children:[Expanded(child:Metric('Focus sessions',store.sessions.toString(),Icons.timer_outlined)),const SizedBox(width:10),Expanded(child:Metric('Focus this week',store.week.reduce((a,b)=>a+b).toString()+'m',Icons.bolt_rounded))]),
+   const SizedBox(height:24),const Heading('Quick actions'),const SizedBox(height:10),Wrap(spacing:8,children:[
+    ActionChip(avatar:const Icon(Icons.add),label:const Text('Add task'),onPressed:()=>taskSheet(context,store)),
+    ActionChip(avatar:const Icon(Icons.play_arrow),label:const Text('Start focus'),onPressed:()=>go(2)),
+    ActionChip(avatar:const Icon(Icons.insights),label:const Text('Insights'),onPressed:()=>go(4))]),
+   const SizedBox(height:24),Heading('Up next',action:'All tasks',onTap:()=>go(1)),const SizedBox(height:8),
+   if(next.isEmpty)const Empty(icon:Icons.check_circle_outline,title:'Clear space, clear mind',text:'You are all caught up. Add a task when you are ready.')
+   else ...next.map((t)=>TaskRow(task:t,store:store))
+  ]);
+ }
 }
-
-class _TodayPreview extends StatelessWidget {
-  const _TodayPreview();
-  @override
-  Widget build(BuildContext context) => const Card(
-    child: Column(children: [
-      ListTile(leading: Icon(Icons.check_circle_rounded), title: Text('Deep work session'), subtitle: Text('Completed • 1h 42m')),
-      Divider(height: 1),
-      ListTile(leading: Icon(Icons.schedule_rounded), title: Text('Design review'), subtitle: Text('Upcoming • 45m')),
-      Divider(height: 1),
-      ListTile(leading: Icon(Icons.self_improvement_rounded), title: Text('Daily reflection'), subtitle: Text('Planned • 15m')),
-    ]),
-  );
+class Tasks extends StatefulWidget {const Tasks({super.key,required this.store});final NovaStore store;@override State<Tasks> createState()=>_TasksState();}
+class _TasksState extends State<Tasks>{String filter='All',search='';
+ @override Widget build(BuildContext context){
+  final now=DateTime.now();final list=storeList(widget.store,filter,search,now);
+  return Column(children:[
+   Padding(padding:const EdgeInsets.fromLTRB(20,6,20,10),child:TextField(onChanged:(v)=>setState(()=>search=v),decoration:const InputDecoration(prefixIcon:Icon(Icons.search),hintText:'Search tasks',border:OutlineInputBorder()))),
+   SingleChildScrollView(scrollDirection:Axis.horizontal,padding:const EdgeInsets.symmetric(horizontal:18),child:Row(children:[for(final f in ['All','Today','Upcoming','Completed'])Padding(padding:const EdgeInsets.only(right:8),child:ChoiceChip(label:Text(f),selected:filter==f,onSelected:(_)=>setState(()=>filter=f)))])),
+   Expanded(child:list.isEmpty?Empty(icon:Icons.inbox_outlined,title:'Nothing on this list',text:'Create a task or try another filter.',action:'Add task',tap:()=>taskSheet(context,widget.store)):ListView.separated(padding:const EdgeInsets.all(20),itemCount:list.length,separatorBuilder:(_,__)=>const SizedBox(height:8),itemBuilder:(_,i)=>TaskRow(task:list[i],store:widget.store,editable:true)))
+  ]);
+ }
 }
-
-class ActivityPage extends StatelessWidget {
-  const ActivityPage({super.key});
-  @override Widget build(BuildContext context) => const _SimplePage(icon: Icons.bolt_rounded, title: 'Activity', text: 'Your recent actions and momentum will live here.');
+List<NovaTask> storeList(NovaStore s,String f,String q,DateTime n)=>s.tasks.where((t){
+ final match=t.title.toLowerCase().contains(q.toLowerCase())||t.category.toLowerCase().contains(q.toLowerCase());
+ final filter=f=='All'||(f=='Completed'&&t.done)||(f=='Today'&&_same(t.due??DateTime.now(),n))||(f=='Upcoming'&&!t.done&&t.due!=null&&t.due!.isAfter(DateTime(n.year,n.month,n.day)));
+ return match&&filter;
+}).toList();
+class TaskRow extends StatelessWidget {const TaskRow({super.key,required this.task,required this.store,this.editable=false});final NovaTask task;final NovaStore store;final bool editable;
+ @override Widget build(BuildContext context)=>Card(child:Row(children:[
+  Checkbox(value:task.done,onChanged:(_)=>store.toggle(task)),
+  Expanded(child:InkWell(onTap:editable?()=>taskSheet(context,store,task):null,child:Padding(padding:const EdgeInsets.symmetric(vertical:14),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+   Text(task.title,style:TextStyle(fontWeight:FontWeight.w700,decoration:task.done?TextDecoration.lineThrough:null)),
+   const SizedBox(height:4),Text(task.category+' · '+task.priority+(task.minutes==null?'':' · '+task.minutes.toString()+' min'),style:TextStyle(fontSize:12,color:Theme.of(context).colorScheme.onSurfaceVariant))
+  ])))),
+  if(editable)PopupMenuButton<String>(onSelected:(v)async{if(v=='edit')taskSheet(context,store,task);if(v=='delete'){await store.remove(task);if(context.mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:const Text('Task deleted'),action:SnackBarAction(label:'Undo',onPressed:()=>store.undo(task))));}},itemBuilder:(_)=>const [PopupMenuItem(value:'edit',child:Text('Edit')),PopupMenuItem(value:'delete',child:Text('Delete'))])
+ ]));
 }
-class InsightsPage extends StatelessWidget {
-  const InsightsPage({super.key});
-  @override Widget build(BuildContext context) => const _SimplePage(icon: Icons.insights_rounded, title: 'Insights', text: 'Patterns, trends and useful intelligence at a glance.');
+Future<void> taskSheet(BuildContext context,NovaStore store,[NovaTask? old]) async {
+ final title=TextEditingController(text:old?.title??'');final notes=TextEditingController(text:old?.notes??'');final mins=TextEditingController(text:old?.minutes?.toString()??'');
+ String priority=old?.priority??'Medium',category=old?.category??'Personal';DateTime? due=old?.due;
+ await showModalBottomSheet<void>(context:context,isScrollControlled:true,showDragHandle:true,builder:(ctx)=>StatefulBuilder(builder:(ctx,set)=>Padding(padding:EdgeInsets.fromLTRB(20,8,20,MediaQuery.viewInsetsOf(ctx).bottom+20),child:SingleChildScrollView(child:Column(mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.start,children:[
+  Text(old==null?'Create task':'Edit task',style:const TextStyle(fontSize:22,fontWeight:FontWeight.w800)),const SizedBox(height:14),
+  TextField(controller:title,decoration:const InputDecoration(labelText:'Title',border:OutlineInputBorder())),const SizedBox(height:10),
+  TextField(controller:notes,maxLines:2,decoration:const InputDecoration(labelText:'Notes',border:OutlineInputBorder())),const SizedBox(height:10),
+  DropdownButtonFormField<String>(value:priority,decoration:const InputDecoration(labelText:'Priority'),items:['Low','Medium','High'].map((e)=>DropdownMenuItem(value:e,child:Text(e))).toList(),onChanged:(v)=>set(()=>priority=v??priority)),
+  const SizedBox(height:8),DropdownButtonFormField<String>(value:category,decoration:const InputDecoration(labelText:'Category'),items:['Personal','Work','Study','Health','Other'].map((e)=>DropdownMenuItem(value:e,child:Text(e))).toList(),onChanged:(v)=>set(()=>category=v??category)),
+  TextField(controller:mins,keyboardType:TextInputType.number,decoration:const InputDecoration(labelText:'Estimated minutes')),
+  Row(children:[Text(due==null?'No due date':'Due '+due!.toLocal().toString().split(' ').first),const Spacer(),TextButton(onPressed:()async{final d=await showDatePicker(context:ctx,firstDate:DateTime.now().subtract(const Duration(days:365)),lastDate:DateTime.now().add(const Duration(days:3650)),initialDate:due??DateTime.now());if(d!=null)set(()=>due=d);},child:const Text('Set date')),if(due!=null)IconButton(onPressed:()=>set(()=>due=null),icon:const Icon(Icons.close))]),
+  const SizedBox(height:10),SizedBox(width:double.infinity,child:FilledButton(onPressed:()async{if(title.text.trim().isEmpty)return;final t=NovaTask(old?.id??DateTime.now().microsecondsSinceEpoch.toString(),title.text.trim(),notes:notes.text.trim(),priority:priority,category:category,due:due,minutes:int.tryParse(mins.text),done:old?.done??false);if(old==null){await store.add(t);}else{await store.edit(t);}if(ctx.mounted)Navigator.pop(ctx);},child:Text(old==null?'Create task':'Save changes')))
+ ])))));
 }
-class ProfilePage extends StatelessWidget {
-  const ProfilePage({super.key});
-  @override Widget build(BuildContext context) => const _SimplePage(icon: Icons.person_outline_rounded, title: 'Profile', text: 'Personalize your Nova experience.');
+class Focus extends StatefulWidget {const Focus({super.key,required this.store});final NovaStore store;@override State<Focus> createState()=>_FocusState();}
+class _FocusState extends State<Focus>{Timer? timer;int total=1500,left=1500;bool running=false;String label='Free focus';
+ String get clock=>(left~/60).toString().padLeft(2,'0')+':'+(left%60).toString().padLeft(2,'0');
+ void start(){timer?.cancel();setState(()=>running=true);timer=Timer.periodic(const Duration(seconds:1),(t){if(!mounted)return;if(left<=1){t.cancel();setState(()=>left=0);finish();}else{setState(()=>left--);}});}
+ Future<void> finish()async{timer?.cancel();setState(()=>running=false);await widget.store.focus((total-left)~/60,label);if(mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Focus session saved')));}
+ @override void dispose(){timer?.cancel();super.dispose();}
+ @override Widget build(BuildContext context)=>ListView(padding:const EdgeInsets.all(24),children:[
+  const Text('Protect your attention.',style:TextStyle(fontSize:26,fontWeight:FontWeight.w800)),const SizedBox(height:28),
+  Center(child:SizedBox(width:230,height:230,child:Stack(fit:StackFit.expand,children:[CircularProgressIndicator(value:total==0?0:left/total,strokeWidth:9),Center(child:Column(mainAxisAlignment:MainAxisAlignment.center,children:[Text(clock,style:const TextStyle(fontSize:48,fontWeight:FontWeight.w800)),Text(label)]) )]))),
+  const SizedBox(height:24),Wrap(alignment:WrapAlignment.center,spacing:8,children:[for(final m in [25,5,50])ChoiceChip(label:Text(m.toString()+' min'),selected:total==m*60,onSelected:running?null:(_)=>setState(()=>total=left=m*60))]),
+  const SizedBox(height:16),TextField(enabled:!running,decoration:const InputDecoration(labelText:'Focus on',border:OutlineInputBorder()),onChanged:(v)=>label=v.isEmpty?'Free focus':v),
+  const SizedBox(height:16),Row(children:[Expanded(child:FilledButton(onPressed:running?(){timer?.cancel();setState(()=>running=false);}:start,child:Text(running?'Pause':'Start'))),const SizedBox(width:8),Expanded(child:OutlinedButton(onPressed:()=>setState((){timer?.cancel();running=false;left=total;}),child:const Text('Reset'))),IconButton(onPressed:left==total?null:finish,icon:const Icon(Icons.stop_circle_outlined))]),
+  const SizedBox(height:12),Text('The timer continues while you move between tabs.',textAlign:TextAlign.center,style:TextStyle(color:Theme.of(context).colorScheme.onSurfaceVariant))
+ ]);
 }
-class _SimplePage extends StatelessWidget {
-  final IconData icon; final String title, text;
-  const _SimplePage({required this.icon, required this.title, required this.text});
-  @override Widget build(BuildContext context) => Center(child: Padding(
-    padding: const EdgeInsets.all(32),
-    child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-      CircleAvatar(radius: 38, child: Icon(icon, size: 34)),
-      const SizedBox(height: 22),
-      Text(title, style: const TextStyle(fontSize: 30, fontWeight: FontWeight.w800)),
-      const SizedBox(height: 10),
-      Text(text, textAlign: TextAlign.center, style: const TextStyle(color: Colors.grey, fontSize: 15)),
-    ]),
-  ));
+class Activity extends StatelessWidget {const Activity({super.key,required this.store});final NovaStore store;
+ @override Widget build(BuildContext context){final groups=<String,List<NovaEvent>>{};for(final e in store.events){groups.putIfAbsent(_day(e.at),()=>[]).add(e);}
+ return ListView(padding:const EdgeInsets.all(22),children:[const Text('Your recent momentum',style:TextStyle(fontSize:25,fontWeight:FontWeight.w800)),const SizedBox(height:16),
+ Row(children:[Expanded(child:Metric('Tasks done',store.tasks.where((e)=>e.done).length.toString(),Icons.task_alt)),const SizedBox(width:8),Expanded(child:Metric('Focus sessions',store.sessions.toString(),Icons.timer))]),const SizedBox(height:20),
+ if(groups.isEmpty)const Empty(icon:Icons.history,title:'Your story starts here',text:'Task and focus activity will appear here.')
+ else for(final g in groups.entries)...[Heading(g.key),const SizedBox(height:8),Card(child:Column(children:[for(final e in g.value)ListTile(leading:const Icon(Icons.circle,size:10),title:Text(e.title),subtitle:Text(e.detail),trailing:Text(e.at.hour.toString().padLeft(2,'0')+':'+e.at.minute.toString().padLeft(2,'0')))])),const SizedBox(height:14)]
+ ]);}
 }
+class Insights extends StatelessWidget {const Insights({super.key,required this.store});final NovaStore store;
+ @override Widget build(BuildContext context){final total=store.tasks.length;final done=store.tasks.where((e)=>e.done).length;final max=store.week.fold<int>(1,(a,b)=>a>b?a:b);
+ return ListView(padding:const EdgeInsets.all(22),children:[const Text('Progress, not perfection.',style:TextStyle(fontSize:25,fontWeight:FontWeight.w800)),const SizedBox(height:18),
+ Row(children:[Expanded(child:Metric('Completion',total==0?'0%':(done*100/total).round().toString()+'%',Icons.task_alt)),const SizedBox(width:8),Expanded(child:Metric('Sessions',store.sessions.toString(),Icons.bolt))]),
+ const SizedBox(height:24),const Heading('Focus this week'),const SizedBox(height:12),Card(child:Padding(padding:const EdgeInsets.all(16),child:SizedBox(height:170,child:Row(crossAxisAlignment:CrossAxisAlignment.end,children:[for(var i=0;i<7;i++)Expanded(child:Column(mainAxisAlignment:MainAxisAlignment.end,children:[Text(store.week[i].toString()+'m',style:const TextStyle(fontSize:10)),const SizedBox(height:6),Container(height:100*store.week[i]/max+3,margin:const EdgeInsets.symmetric(horizontal:5),decoration:BoxDecoration(color:Theme.of(context).colorScheme.primary,borderRadius:BorderRadius.circular(8))),const SizedBox(height:7),Text(['M','T','W','T','F','S','S'][i])]))])))),
+ const SizedBox(height:20),const Heading('A useful next step'),const SizedBox(height:8),Card(child:Padding(padding:const EdgeInsets.all(18),child:Text(total==0?'Start with one clear task. A small commitment is easier to keep than a perfect plan.':done/total<.5?'Choose three priorities for tomorrow. A shorter list makes finishing more achievable.':'You are building consistency. Protect one uninterrupted focus block tomorrow.',style:const TextStyle(height:1.5))))
+ ]);}
+}
+class Profile extends StatelessWidget {const Profile({super.key,required this.store});final NovaStore store;
+ @override Widget build(BuildContext context)=>ListView(padding:const EdgeInsets.all(22),children:[Center(child:CircleAvatar(radius:40,child:Text(store.name[0].toUpperCase(),style:const TextStyle(fontSize:28)))),const SizedBox(height:12),Center(child:Text(store.name,style:const TextStyle(fontSize:24,fontWeight:FontWeight.w800))),const SizedBox(height:22),const Heading('Your progress'),const SizedBox(height:8),
+ Row(children:[Expanded(child:Metric('Tasks done',store.tasks.where((e)=>e.done).length.toString(),Icons.task_alt)),const SizedBox(width:8),Expanded(child:Metric('Focus sessions',store.sessions.toString(),Icons.timer))]),const SizedBox(height:20),Card(child:Padding(padding:const EdgeInsets.all(16),child:DropdownButtonFormField<String>(value:store.style,decoration:const InputDecoration(labelText:'Work style'),items:['Deep work','Balanced','Flexible'].map((e)=>DropdownMenuItem(value:e,child:Text(e))).toList(),onChanged:(v){if(v!=null){store.style=v;store.save();}}))),const SizedBox(height:20),const Card(child:Padding(padding:EdgeInsets.all(18),child:Text('Nova is a local-first productivity space. Your tasks and preferences stay on this device. No account required.',style:TextStyle(height:1.5))))]);
+}
+class Settings extends StatelessWidget {const Settings({super.key,required this.store});final NovaStore store;
+ @override Widget build(BuildContext context)=>ListView(padding:const EdgeInsets.all(22),children:[const Text('Make Nova yours.',style:TextStyle(fontSize:25,fontWeight:FontWeight.w800)),const SizedBox(height:16),
+ Card(child:Padding(padding:const EdgeInsets.all(16),child:DropdownButtonFormField<ThemeMode>(value:store.theme,decoration:const InputDecoration(labelText:'Appearance'),items:const [DropdownMenuItem(value:ThemeMode.system,child:Text('System')),DropdownMenuItem(value:ThemeMode.light,child:Text('Light')),DropdownMenuItem(value:ThemeMode.dark,child:Text('Dark'))],onChanged:(v){if(v!=null){store.theme=v;store.save();}}))),
+ const SizedBox(height:14),Card(child:Column(children:[SwitchListTile(title:const Text('Haptics'),value:store.haptics,onChanged:(v){store.haptics=v;store.save();}),const Divider(height:1),SwitchListTile(title:const Text('Notifications'),subtitle:const Text('Preference only; scheduling not enabled'),value:store.notifications,onChanged:(v){store.notifications=v;store.save();})])),
+ const SizedBox(height:14),Card(child:Column(children:[ListTile(leading:const Icon(Icons.ios_share),title:const Text('Export local data'),subtitle:const Text('Copy JSON backup to clipboard'),onTap:()async{await Clipboard.setData(ClipboardData(text:const JsonEncoder.withIndent('  ').convert(store.export())));if(context.mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Backup copied')));}),
+ const Divider(height:1),ListTile(leading:const Icon(Icons.delete_outline),title:const Text('Reset local data'),onTap:()async{final ok=await showDialog<bool>(context:context,builder:(c)=>AlertDialog(title:const Text('Reset Nova?'),content:const Text('This permanently clears tasks and activity.'),actions:[TextButton(onPressed:()=>Navigator.pop(c,false),child:const Text('Cancel')),FilledButton(onPressed:()=>Navigator.pop(c,true),child:const Text('Reset'))]));if(ok==true)await store.reset();})])),
+ const SizedBox(height:16),const Center(child:Text('Nova · Version 1.1.0',style:TextStyle(color:Colors.grey))),const Center(child:Text('Local-first. No account. No remote sync.',style:TextStyle(color:Colors.grey)))]);
+}
+class Metric extends StatelessWidget {const Metric(this.label,this.value,this.icon,{super.key});final String label,value;final IconData icon;
+ @override Widget build(BuildContext context)=>Card(child:Padding(padding:const EdgeInsets.all(14),child:Row(children:[Icon(icon,color:Theme.of(context).colorScheme.primary),const SizedBox(width:10),Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text(value,style:const TextStyle(fontSize:20,fontWeight:FontWeight.w800)),Text(label,style:const TextStyle(fontSize:12))]))])));
+}
+class Heading extends StatelessWidget {const Heading(this.title,{super.key,this.action,this.onTap});final String title;final String? action;final VoidCallback? onTap;
+ @override Widget build(BuildContext context)=>Row(children:[Expanded(child:Text(title,style:const TextStyle(fontSize:18,fontWeight:FontWeight.w800))),if(action!=null)TextButton(onPressed:onTap,child:Text(action!))]);
+}
+class Empty extends StatelessWidget {const Empty({super.key,required this.icon,required this.title,required this.text,this.action,this.tap});final IconData icon;final String title,text;final String? action;final VoidCallback? tap;
+ @override Widget build(BuildContext context)=>Center(child:Padding(padding:const EdgeInsets.all(28),child:Column(mainAxisSize:MainAxisSize.min,children:[Icon(icon,size:42,color:Theme.of(context).colorScheme.primary),const SizedBox(height:12),Text(title,style:const TextStyle(fontSize:19,fontWeight:FontWeight.w800)),const SizedBox(height:6),Text(text,textAlign:TextAlign.center,style:const TextStyle(height:1.4)),if(action!=null)TextButton(onPressed:tap,child:Text(action!))])));
+}
+bool _same(DateTime a,DateTime b)=>a.year==b.year&&a.month==b.month&&a.day==b.day;
+String _day(DateTime d){final n=DateTime.now();if(_same(d,n))return 'Today';if(_same(d,n.subtract(const Duration(days:1))))return 'Yesterday';return d.day.toString()+'/'+d.month.toString()+'/'+d.year.toString();}

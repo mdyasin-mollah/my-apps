@@ -2,13 +2,22 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:nova_ui/main.dart';
 
 void main() {
-  testWidgets('Nova UI starts successfully', (tester) async {
-    await tester.pumpWidget(const NovaApp());
-    await tester.pump(const Duration(milliseconds: 100));
+  testWidgets('Nova welcome screen renders', (tester) async {
+    final store = NovaStore();
+    await store.load();
+    await tester.pumpWidget(NovaApp(store: store));
+    expect(find.text('Make room for what matters.'), findsOneWidget);
+    expect(find.text('Create my workspace'), findsOneWidget);
+  });
 
-    expect(find.byType(NovaApp), findsOneWidget);
-    expect(find.text('NOVA'), findsOneWidget);
-    expect(find.text('Your space'), findsOneWidget);
-    expect(find.text('Quick actions'), findsOneWidget);
+  testWidgets('Nova shell navigates to tasks', (tester) async {
+    final store = NovaStore();
+    store.onboarding = true;
+    await tester.pumpWidget(NovaApp(store: store));
+    await tester.pumpAndSettle();
+    expect(find.text('Make today count.'), findsOneWidget);
+    await tester.tap(find.text('Tasks').last);
+    await tester.pumpAndSettle();
+    expect(find.text('Nothing on this list'), findsOneWidget);
   });
 }

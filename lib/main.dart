@@ -264,7 +264,7 @@ class Profile extends StatelessWidget {const Profile({super.key,required this.st
         builder: (dialogContext) => StatefulBuilder(
           builder: (dialogContext, _) => AlertDialog(
             title: const Text('Your display name'),
-            content: TextField(
+            content: TextFormField(
               autofocus: true,
               initialValue: updatedName,
               onChanged: (value) => updatedName = value,

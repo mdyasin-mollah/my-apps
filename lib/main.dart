@@ -223,7 +223,17 @@ class _FocusState extends State<Focus>{Timer? timer;int total=1500,left=1500;boo
   const Text('Protect your attention.',style:TextStyle(fontSize:26,fontWeight:FontWeight.w800)),const SizedBox(height:28),
   Center(child:SizedBox(width:230,height:230,child:Stack(fit:StackFit.expand,children:[CircularProgressIndicator(value:total==0?0:left/total,strokeWidth:9),Center(child:Column(mainAxisAlignment:MainAxisAlignment.center,children:[Text(clock,style:const TextStyle(fontSize:48,fontWeight:FontWeight.w800)),Text(label)]) )]))),
   const SizedBox(height:24),Wrap(alignment:WrapAlignment.center,spacing:8,children:[for(final m in [25,5,50])ChoiceChip(label:Text('$m min'),selected:total==m*60,onSelected:running?null:(_)=>setState(()=>total=left=m*60))]),
-  const SizedBox(height:16),TextField(enabled:!running,decoration:const InputDecoration(labelText:'Focus on',border:OutlineInputBorder()),onChanged:(v)=>label=v.isEmpty?'Free focus':v),
+  const SizedBox(height:16),
+  DropdownButtonFormField<String>(
+    value: ['Free focus', ...widget.store.tasks.where((task) => !task.done).map((task) => task.title).toSet()].contains(label) ? label : 'Free focus',
+    decoration: const InputDecoration(labelText: 'Choose a task or free focus'),
+    items: ['Free focus', ...widget.store.tasks.where((task) => !task.done).map((task) => task.title).toSet()]
+        .map((title) => DropdownMenuItem(value: title, child: Text(title, overflow: TextOverflow.ellipsis)))
+        .toList(),
+    onChanged: running ? null : (value) => setState(() => label = value ?? 'Free focus'),
+  ),
+  const SizedBox(height:12),
+  TextField(enabled:!running,decoration:const InputDecoration(labelText:'Focus label (optional)',border:OutlineInputBorder()),onChanged:(v){if(v.trim().isNotEmpty)setState(()=>label=v.trim());}),
   const SizedBox(height:16),Row(children:[Expanded(child:FilledButton(onPressed:running?(){timer?.cancel();setState(()=>running=false);}:start,child:Text(running?'Pause':'Start'))),const SizedBox(width:8),Expanded(child:OutlinedButton(onPressed:()=>setState((){timer?.cancel();running=false;left=total;}),child:const Text('Reset'))),IconButton(onPressed:left==total?null:finish,icon:const Icon(Icons.stop_circle_outlined))]),
   const SizedBox(height:12),Text('The timer continues while you move between tabs.',textAlign:TextAlign.center,style:TextStyle(color:Theme.of(context).colorScheme.onSurfaceVariant))
  ]);
@@ -245,7 +255,42 @@ class Insights extends StatelessWidget {const Insights({super.key,required this.
  ]);}
 }
 class Profile extends StatelessWidget {const Profile({super.key,required this.store});final NovaStore store;
- @override Widget build(BuildContext context)=>ListView(padding:const EdgeInsets.all(22),children:[Center(child:CircleAvatar(radius:40,child:Text(store.name[0].toUpperCase(),style:const TextStyle(fontSize:28)))),const SizedBox(height:12),Center(child:Text(store.name,style:const TextStyle(fontSize:24,fontWeight:FontWeight.w800))),const SizedBox(height:22),const Heading('Your progress'),const SizedBox(height:8),
+ @override Widget build(BuildContext context)=>ListView(padding:const EdgeInsets.all(22),children:[Center(child:CircleAvatar(radius:40,child:Text(store.name[0].toUpperCase(),style:const TextStyle(fontSize:28)))),const SizedBox(height:12),Center(child:Text(store.name,style:const TextStyle(fontSize:24,fontWeight:FontWeight.w800))),
+  TextButton.icon(
+    onPressed: () {
+      var updatedName = store.name;
+      showDialog<void>(
+        context: context,
+        builder: (dialogContext) => StatefulBuilder(
+          builder: (dialogContext, refresh) => AlertDialog(
+            title: const Text('Your display name'),
+            content: TextField(
+              autofocus: true,
+              controller: TextEditingController(text: updatedName),
+              onChanged: (value) => updatedName = value,
+              decoration: const InputDecoration(hintText: 'Enter your name'),
+            ),
+            actions: [
+              TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('Cancel')),
+              FilledButton(
+                onPressed: () async {
+                  if (updatedName.trim().isNotEmpty) {
+                    store.name = updatedName.trim();
+                    await store.save();
+                  }
+                  if (dialogContext.mounted) Navigator.pop(dialogContext);
+                },
+                child: const Text('Save'),
+              ),
+            ],
+          ),
+        ),
+      );
+    },
+    icon: const Icon(Icons.edit_outlined, size: 16),
+    label: const Text('Edit name'),
+  ),
+  const SizedBox(height:22),const Heading('Your progress'),const SizedBox(height:8),
  Row(children:[Expanded(child:Metric('Tasks done',store.tasks.where((e)=>e.done).length.toString(),Icons.task_alt)),const SizedBox(width:8),Expanded(child:Metric('Focus sessions','${store.sessions}',Icons.timer))]),const SizedBox(height:20),Card(child:Padding(padding:const EdgeInsets.all(16),child:DropdownButtonFormField<String>(value:store.style,decoration:const InputDecoration(labelText:'Work style'),items:['Deep work','Balanced','Flexible'].map((e)=>DropdownMenuItem(value:e,child:Text(e))).toList(),onChanged:(v){if(v!=null){store.style=v;store.save();}}))),const SizedBox(height:20),const Card(child:Padding(padding:EdgeInsets.all(18),child:Text('Nova is a local-first productivity space. Your tasks and preferences stay on this device. No account required.',style:TextStyle(height:1.5))))]);
 }
 class Settings extends StatelessWidget {const Settings({super.key,required this.store});final NovaStore store;

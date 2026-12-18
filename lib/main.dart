@@ -13,14 +13,67 @@ Future<void> main() async {
 }
 
 class NovaTask {
-  NovaTask(this.id,this.title,{this.notes='',this.priority='Medium',this.category='Personal',this.due,this.minutes,this.done=false});
-  final String id,title,notes,priority,category;
+  NovaTask(
+    this.id,
+    this.title, {
+    this.notes = '',
+    this.priority = 'Medium',
+    this.category = 'Personal',
+    this.due,
+    this.minutes,
+    this.done = false,
+    DateTime? createdAt,
+  }) : createdAt = createdAt ?? DateTime.now();
+
+  final String id;
+  final String title;
+  final String notes;
+  final String priority;
+  final String category;
   final DateTime? due;
   final int? minutes;
   final bool done;
-  NovaTask copy({bool? done})=>NovaTask(id,title,notes:notes,priority:priority,category:category,due:due,minutes:minutes,done:done??this.done);
-  Map<String,dynamic> json()=>{'id':id,'title':title,'notes':notes,'priority':priority,'category':category,'due':due?.toIso8601String(),'minutes':minutes,'done':done};
-  factory NovaTask.read(Map<String,dynamic> j)=>NovaTask(j['id'],j['title'],notes:j['notes']??'',priority:j['priority']??'Medium',category:j['category']??'Personal',due:j['due']==null?null:DateTime.parse(j['due']),minutes:j['minutes'],done:j['done']??false);
+  final DateTime createdAt;
+
+  NovaTask copy({bool? done}) => NovaTask(
+        id,
+        title,
+        notes: notes,
+        priority: priority,
+        category: category,
+        due: due,
+        minutes: minutes,
+        done: done ?? this.done,
+        createdAt: createdAt,
+      );
+
+  Map<String, dynamic> json() => {
+        'id': id,
+        'title': title,
+        'notes': notes,
+        'priority': priority,
+        'category': category,
+        'due': due?.toIso8601String(),
+        'minutes': minutes,
+        'done': done,
+        'createdAt': createdAt.toIso8601String(),
+      };
+
+  factory NovaTask.read(Map<String, dynamic> json) => NovaTask(
+        json['id'] as String,
+        json['title'] as String,
+        notes: json['notes'] as String? ?? '',
+        priority: json['priority'] as String? ?? 'Medium',
+        category: json['category'] as String? ?? 'Personal',
+        due: json['due'] == null
+            ? null
+            : DateTime.parse(json['due'] as String),
+        minutes: json['minutes'] as int?,
+        done: json['done'] as bool? ?? false,
+        createdAt: json['createdAt'] == null
+            ? DateTime.now()
+            : DateTime.parse(json['createdAt'] as String),
+      );
 }
 class NovaEvent {
   NovaEvent(this.title,this.detail,this.at);
@@ -100,7 +153,7 @@ class Home extends StatelessWidget {
  const Home({super.key,required this.store,required this.go});final NovaStore store;final ValueChanged<int> go;
  @override Widget build(BuildContext context){
   final h=DateTime.now().hour;final greeting=h<12?'Good morning':h<17?'Good afternoon':'Good evening';
-  final today=store.tasks.where((t)=>t.due!=null?_same(t.due!,DateTime.now()):_same(t.created,DateTime.now())).toList();
+  final today = store.tasks.where((task) => _same(task.due ?? task.createdAt, DateTime.now())).toList();
   final done=today.where((t)=>t.done).length;final next=store.tasks.where((t)=>!t.done).take(4).toList();
   return ListView(padding:const EdgeInsets.all(22),children:[
    Text(greeting+', '+store.name,style:TextStyle(color:Theme.of(context).colorScheme.onSurfaceVariant)),
@@ -133,7 +186,7 @@ class _TasksState extends State<Tasks>{String filter='All',search='';
 }
 List<NovaTask> storeList(NovaStore s,String f,String q,DateTime n)=>s.tasks.where((t){
  final match=t.title.toLowerCase().contains(q.toLowerCase())||t.category.toLowerCase().contains(q.toLowerCase());
- final filter=f=='All'||(f=='Completed'&&t.done)||(f=='Today'&&_same(t.due??DateTime.now(),n))||(f=='Upcoming'&&!t.done&&t.due!=null&&t.due!.isAfter(DateTime(n.year,n.month,n.day)));
+ final filter=f=='All'||(f=='Completed'&&t.done)||(f=='Today'&&_same(t.due??t.createdAt,n))||(f=='Upcoming'&&!t.done&&t.due!=null&&t.due!.isAfter(DateTime(n.year,n.month,n.day)));
  return match&&filter;
 }).toList();
 class TaskRow extends StatelessWidget {const TaskRow({super.key,required this.task,required this.store,this.editable=false});final NovaTask task;final NovaStore store;final bool editable;

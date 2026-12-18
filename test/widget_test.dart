@@ -39,5 +39,11 @@ void main() {
     expect(restored.tasks.single.done, isTrue);
     expect(restored.events.map((event) => event.title),
         containsAll(['Task created', 'Task completed']));
+
+    await restored.focus(25, 'Deep work');
+    final afterFocus = NovaStore();
+    await afterFocus.load();
+    expect(afterFocus.sessions, 1);
+    expect(afterFocus.week[DateTime.now().weekday - 1], 25);
   });
 }

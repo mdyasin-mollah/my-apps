@@ -108,7 +108,7 @@ class NovaStore extends ChangeNotifier {
   Future<void> edit(NovaTask t) async {final i=tasks.indexWhere((e)=>e.id==t.id);if(i>=0){tasks[i]=t;log('Task updated',t.title);await save();}}
   Future<void> remove(NovaTask t) async {tasks.removeWhere((e)=>e.id==t.id);log('Task deleted',t.title);await save();}
   Future<void> undo(NovaTask t) async {tasks.insert(0,t);await save();}
-  Future<void> focus(int minutes,String label) async {if(minutes<1)return;sessions++;week[DateTime.now().weekday-1]+=minutes;log('Focus session','${label} · ${minutes} min');await save();}
+  Future<void> focus(int minutes,String label) async {if(minutes<1)return;sessions++;week[DateTime.now().weekday-1]+=minutes;log('Focus session','$label · $minutes min');await save();}
   Future<void> reset() async {tasks.clear();events.clear();sessions=0;week.fillRange(0,7,0);await save();}
   Map<String,dynamic> export()=>{'tasks':tasks.map((e)=>e.json()).toList(),'events':events.map((e)=>e.json()).toList(),'name':name,'sessions':sessions,'week':week};
 }
@@ -156,10 +156,10 @@ class Home extends StatelessWidget {
   final today = store.tasks.where((task) => _same(task.due ?? task.createdAt, DateTime.now())).toList();
   final done=today.where((t)=>t.done).length;final next=store.tasks.where((t)=>!t.done).take(4).toList();
   return ListView(padding:const EdgeInsets.all(22),children:[
-   Text('${greeting}, ${store.name}',style:TextStyle(color:Theme.of(context).colorScheme.onSurfaceVariant)),
+   Text('$greeting, ${store.name}',style:TextStyle(color:Theme.of(context).colorScheme.onSurfaceVariant)),
    const SizedBox(height:5),const Text('Make today count.',style:TextStyle(fontSize:30,fontWeight:FontWeight.w800)),
    const SizedBox(height:20),Container(padding:const EdgeInsets.all(22),decoration:BoxDecoration(gradient:const LinearGradient(colors:[Color(0xFF7055D9),Color(0xFF453B91)]),borderRadius:BorderRadius.circular(24)),child:Row(children:[
-    SizedBox(width:76,height:76,child:Stack(fit:StackFit.expand,children:[CircularProgressIndicator(value:today.isEmpty?0:done/today.length,color:Colors.white,backgroundColor:Colors.white24,strokeWidth:7),Center(child:Text('${done}/${today.length}',style:const TextStyle(color:Colors.white,fontWeight:FontWeight.w800)))])),
+    SizedBox(width:76,height:76,child:Stack(fit:StackFit.expand,children:[CircularProgressIndicator(value:today.isEmpty?0:done/today.length,color:Colors.white,backgroundColor:Colors.white24,strokeWidth:7),Center(child:Text('$done/${today.length}',style:const TextStyle(color:Colors.white,fontWeight:FontWeight.w800)))])),
     const SizedBox(width:18),Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[const Text('YOUR DAILY MOMENTUM',style:TextStyle(color:Colors.white70,fontSize:11,letterSpacing:1.2)),const SizedBox(height:8),Text(today.isEmpty?'Start with one small task.':'${today.length - done} tasks left today.',style:const TextStyle(color:Colors.white,fontSize:17,fontWeight:FontWeight.w700))]))
    ])),
    const SizedBox(height:14),Row(children:[Expanded(child:Metric('Focus sessions','${store.sessions}',Icons.timer_outlined)),const SizedBox(width:10),Expanded(child:Metric('Focus this week','${store.week.reduce((a,b)=>a+b)}m',Icons.bolt_rounded))]),
@@ -222,7 +222,7 @@ class _FocusState extends State<Focus>{Timer? timer;int total=1500,left=1500;boo
  @override Widget build(BuildContext context)=>ListView(padding:const EdgeInsets.all(24),children:[
   const Text('Protect your attention.',style:TextStyle(fontSize:26,fontWeight:FontWeight.w800)),const SizedBox(height:28),
   Center(child:SizedBox(width:230,height:230,child:Stack(fit:StackFit.expand,children:[CircularProgressIndicator(value:total==0?0:left/total,strokeWidth:9),Center(child:Column(mainAxisAlignment:MainAxisAlignment.center,children:[Text(clock,style:const TextStyle(fontSize:48,fontWeight:FontWeight.w800)),Text(label)]) )]))),
-  const SizedBox(height:24),Wrap(alignment:WrapAlignment.center,spacing:8,children:[for(final m in [25,5,50])ChoiceChip(label:Text('${m} min'),selected:total==m*60,onSelected:running?null:(_)=>setState(()=>total=left=m*60))]),
+  const SizedBox(height:24),Wrap(alignment:WrapAlignment.center,spacing:8,children:[for(final m in [25,5,50])ChoiceChip(label:Text('$m min'),selected:total==m*60,onSelected:running?null:(_)=>setState(()=>total=left=m*60))]),
   const SizedBox(height:16),TextField(enabled:!running,decoration:const InputDecoration(labelText:'Focus on',border:OutlineInputBorder()),onChanged:(v)=>label=v.isEmpty?'Free focus':v),
   const SizedBox(height:16),Row(children:[Expanded(child:FilledButton(onPressed:running?(){timer?.cancel();setState(()=>running=false);}:start,child:Text(running?'Pause':'Start'))),const SizedBox(width:8),Expanded(child:OutlinedButton(onPressed:()=>setState((){timer?.cancel();running=false;left=total;}),child:const Text('Reset'))),IconButton(onPressed:left==total?null:finish,icon:const Icon(Icons.stop_circle_outlined))]),
   const SizedBox(height:12),Text('The timer continues while you move between tabs.',textAlign:TextAlign.center,style:TextStyle(color:Theme.of(context).colorScheme.onSurfaceVariant))

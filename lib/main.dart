@@ -262,11 +262,11 @@ class Profile extends StatelessWidget {const Profile({super.key,required this.st
       showDialog<void>(
         context: context,
         builder: (dialogContext) => StatefulBuilder(
-          builder: (dialogContext, refresh) => AlertDialog(
+          builder: (dialogContext, _) => AlertDialog(
             title: const Text('Your display name'),
             content: TextField(
               autofocus: true,
-              controller: TextEditingController(text: updatedName),
+              initialValue: updatedName,
               onChanged: (value) => updatedName = value,
               decoration: const InputDecoration(hintText: 'Enter your name'),
             ),

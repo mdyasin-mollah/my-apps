@@ -145,7 +145,7 @@ class _NovaShellState extends State<NovaShell>{
   final pages=[Home(store:widget.store,go:(v)=>setState(()=>tab=v)),Tasks(store:widget.store),Focus(store:widget.store),Activity(store:widget.store),Insights(store:widget.store),Profile(store:widget.store),Settings(store:widget.store)];
   return Scaffold(body:SafeArea(child:Row(children:[
    if(wide)NavigationRail(extended:MediaQuery.sizeOf(context).width>1050,selectedIndex:tab,onDestinationSelected:(v)=>setState(()=>tab=v),leading:Padding(padding:const EdgeInsets.all(20),child:Icon(Icons.auto_awesome,color:Theme.of(context).colorScheme.primary,size:28)),destinations:[for(var i=0;i<labels.length;i++)NavigationRailDestination(icon:Icon(icons[i]),label:Text(labels[i]))]),
-   Expanded(child:Column(children:[Padding(padding:const EdgeInsets.fromLTRB(22,16,22,8),child:Row(children:[Expanded(child:Text(labels[tab],style:const TextStyle(fontSize:22,fontWeight:FontWeight.w800))),IconButton(tooltip:'Theme',onPressed:(){widget.store.theme=widget.store.theme==ThemeMode.dark?ThemeMode.light:ThemeMode.dark;widget.store.save();},icon:const Icon(Icons.brightness_6_outlined))])),Expanded(child:AnimatedSwitcher(duration:const Duration(milliseconds:220),child:KeyedSubtree(key:ValueKey(tab),child:pages[tab])))]))
+   Expanded(child:Column(children:[Padding(padding:const EdgeInsets.fromLTRB(22,16,22,8),child:Row(children:[Expanded(child:Text(labels[tab],style:const TextStyle(fontSize:22,fontWeight:FontWeight.w800))),IconButton(tooltip:'Theme',onPressed:(){widget.store.theme=widget.store.theme==ThemeMode.dark?ThemeMode.light:ThemeMode.dark;widget.store.save();},icon:const Icon(Icons.brightness_6_outlined))])),Expanded(child:IndexedStack(index:tab,children:pages))]))
   ])),bottomNavigationBar:wide?null:NavigationBar(selectedIndex:tab,onDestinationSelected:(v)=>setState(()=>tab=v),destinations:[for(var i=0;i<labels.length;i++)NavigationDestination(icon:Icon(icons[i]),label:labels[i])]));
  }
 }
@@ -194,7 +194,7 @@ class TaskRow extends StatelessWidget {const TaskRow({super.key,required this.ta
   Checkbox(value:task.done,onChanged:(_)=>store.toggle(task)),
   Expanded(child:InkWell(onTap:editable?()=>taskSheet(context,store,task):null,child:Padding(padding:const EdgeInsets.symmetric(vertical:14),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
    Text(task.title,style:TextStyle(fontWeight:FontWeight.w700,decoration:task.done?TextDecoration.lineThrough:null)),
-   const SizedBox(height:4),Text(task.category+' · '+task.priority+(task.minutes==null?'':' · '+task.minutes.toString()+' min'),style:TextStyle(fontSize:12,color:Theme.of(context).colorScheme.onSurfaceVariant))
+   const SizedBox(height:4),Text(task.notes.isEmpty ? '${task.category} · ${task.priority}${task.minutes == null ? '' : ' · ${task.minutes} min'}' : task.notes, maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12, color: Theme.of(context).colorScheme.onSurfaceVariant))
   ])))),
   if(editable)PopupMenuButton<String>(onSelected:(v)async{if(v=='edit')taskSheet(context,store,task);if(v=='delete'){await store.remove(task);if(context.mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:const Text('Task deleted'),action:SnackBarAction(label:'Undo',onPressed:()=>store.undo(task))));}},itemBuilder:(_)=>const [PopupMenuItem(value:'edit',child:Text('Edit')),PopupMenuItem(value:'delete',child:Text('Delete'))])
  ]));

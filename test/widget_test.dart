@@ -23,4 +23,21 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Nothing on this list'), findsOneWidget);
   });
+
+  test('tasks can be added, completed and restored from local storage', () async {
+    final store = NovaStore();
+    await store.load();
+    final task = NovaTask('test-1', 'Ship the first release');
+    await store.add(task);
+    await store.toggle(task);
+
+    final restored = NovaStore();
+    await restored.load();
+
+    expect(restored.tasks, hasLength(1));
+    expect(restored.tasks.single.title, 'Ship the first release');
+    expect(restored.tasks.single.done, isTrue);
+    expect(restored.events.map((event) => event.title),
+        containsAll(['Task created', 'Task completed']));
+  });
 }
